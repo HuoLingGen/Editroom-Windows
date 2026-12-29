@@ -321,6 +321,7 @@ if (process.argv.includes('--mcp')) {
         const saved = await invokeRendererMcp('__get_project_raw', {}, client);
         if (!saved.filePath) throw new Error('Project has not been saved to a file yet. Please save from File/Titlebar first.');
         fs.writeFileSync(saved.filePath, JSON.stringify(saved.project, null, 2), 'utf8');
+        await invokeRendererMcp('__mark_saved', { file_path: saved.filePath }, client);
         return [{ type: 'text', text: `Saved to ${saved.filePath}` }];
       }
 

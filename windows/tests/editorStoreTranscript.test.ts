@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { useEditorStore } from '../src/store/editorStore';
+import { handleMcpCommandFromMain, useEditorStore } from '../src/store/editorStore';
 import { MediaAsset, createDefaultProject, uid } from '../src/shared/types';
 
 describe('editorStore transcript attachment', () => {
-  it('marks the project dirty and records transcript attachment in undo history', () => {
+  it('tracks transcript attachment in dirty state, undo history, and MCP save acknowledgement', async () => {
     const asset: MediaAsset = {
       id: uid(),
       path: 'C:\\temp\\transcript-test.wav',
@@ -42,5 +42,10 @@ describe('editorStore transcript attachment', () => {
     useEditorStore.getState().redo();
     tab = useEditorStore.getState().activeTab();
     expect(tab.project.assets[0].transcript).toEqual(transcript);
+
+    await handleMcpCommandFromMain('__mark_saved', { file_path: 'C:\\temp\\transcript-test.editroom.json' }, async () => null);
+    tab = useEditorStore.getState().activeTab();
+    expect(tab.dirty).toBe(false);
+    expect(tab.filePath).toBe('C:\\temp\\transcript-test.editroom.json');
   });
 });

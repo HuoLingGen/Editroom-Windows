@@ -566,6 +566,11 @@ export async function handleMcpCommandFromMain(
       store.attachTranscript(args.asset_id, args.transcript);
       return { ok: true };
     }
+    case '__mark_saved': {
+      if (typeof args.file_path !== 'string' || !args.file_path) throw new Error('file_path is required.');
+      store.markSaved(args.file_path);
+      return { ok: true };
+    }
     case '__get_project_raw': {
       const tab = store.activeTab();
       return { project: tab.project, filePath: tab.filePath };
