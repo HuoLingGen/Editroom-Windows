@@ -357,18 +357,9 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   },
 
   attachTranscript: (assetID, transcript) => {
-    set((s) => ({
-      tabs: s.tabs.map((t) =>
-        t.id !== s.activeTabId
-          ? t
-          : {
-              ...t,
-              project: {
-                ...t.project,
-                assets: t.project.assets.map((a) => (a.id === assetID ? { ...a, transcript } : a)),
-              },
-            }
-      ),
+    get().commit((project) => ({
+      ...project,
+      assets: project.assets.map((asset) => (asset.id === assetID ? { ...asset, transcript } : asset)),
     }));
   },
 
