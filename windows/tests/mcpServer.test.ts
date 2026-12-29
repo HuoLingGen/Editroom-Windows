@@ -1,9 +1,26 @@
 import { describe, expect, it } from 'vitest';
-import { EditroomMCPServer } from '../electron/mcpServer';
+import { EditroomMCPServer, MCP_TOOL_DEFINITIONS } from '../electron/mcpServer';
 import { createDefaultProject } from '../src/shared/types';
 import { addTitleClip } from '../src/shared/timelineOps';
 
 describe('EditroomMCPServer', () => {
+  it('publishes structured transcript import and explicit cache refresh parameters', () => {
+    const importTool = MCP_TOOL_DEFINITIONS.find((tool) => tool.name === 'import_transcript');
+    const characterImportTool = MCP_TOOL_DEFINITIONS.find((tool) => tool.name === 'import_character_transcript');
+    const funAsrTool = MCP_TOOL_DEFINITIONS.find((tool) => tool.name === 'transcribe_with_funasr');
+    const transcriptTool = MCP_TOOL_DEFINITIONS.find((tool) => tool.name === 'get_transcript');
+    expect(importTool?.inputSchema.required).toEqual(['asset_id', 'transcript']);
+    expect(importTool?.inputSchema.properties.transcript.properties.segments.items.properties.words.items.required)
+      .toEqual(['word', 'start', 'end']);
+    expect(transcriptTool?.inputSchema.properties.force_refresh.type).toBe('boolean');
+    expect(transcriptTool?.inputSchema.properties.words.type).toBe('boolean');
+    expect(transcriptTool?.annotations?.readOnlyHint).toBe(false);
+    expect(characterImportTool?.inputSchema.required).toEqual(['asset_id', 'language', 'char_json']);
+    expect(characterImportTool?.description).toContain('Intl.Segmenter');
+    expect(funAsrTool?.inputSchema.required).toEqual(['asset_id']);
+    expect(funAsrTool?.description).toContain('127.0.0.1:8765');
+  });
+
   it('handles initialize, tools/list, and tools/call over HTTP JSON-RPC', async () => {
     let project = createDefaultProject('MCPTest');
 

@@ -4,6 +4,8 @@ import {
   closeGapsOnTrack,
   deleteClips,
   detachAudio,
+  generateCaptionsFromClips,
+  joinCaptionWords,
   setClipSpeed,
   setClipSpeedRamp,
   splitClip,
@@ -27,6 +29,37 @@ function makeAsset(): MediaAsset {
 }
 
 describe('timelineOps', () => {
+  it('joins Chinese caption tokens without inserting spaces while preserving English spaces', () => {
+    expect(joinCaptionWords(['两小时', '手搓', '一个', 'AI', '播放器'])).toBe('两小时手搓一个AI播放器');
+    expect(joinCaptionWords(['Build', 'a', 'caption'])).toBe('Build a caption');
+  });
+
+  it('generates Chinese captions with aligned word timestamps and highlighting', () => {
+    const asset = {
+      ...makeAsset(),
+      kind: 'audio' as const,
+      transcript: {
+        language: 'zh',
+        segments: [{
+          start: 0,
+          end: 2,
+          text: '你好世界。',
+          words: [
+            { word: '你好', start: 0, end: 0.8 },
+            { word: '世界。', start: 0.8, end: 2 },
+          ],
+        }],
+      },
+    };
+    const project = { ...createDefaultProject(), assets: [asset] };
+    const placed = addClipFromAsset(project, asset, { start: 0, duration: 3 });
+    const generated = generateCaptionsFromClips(placed.project);
+    expect(generated.captions).toHaveLength(1);
+    expect(generated.captions[0].text).toBe('你好世界。');
+    expect(generated.captions[0].words).toEqual(asset.transcript.segments[0].words);
+    expect(generated.captionStyle.highlight).toBe(true);
+  });
+
   it('adds linked video+audio clips and splits/trims/ripple-deletes cleanly', () => {
     let proj = createDefaultProject();
     const asset = makeAsset();

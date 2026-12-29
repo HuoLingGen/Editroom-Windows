@@ -17,6 +17,9 @@ import {
 import { runMcpStdioBridge } from './mcpBridge';
 import { DEFAULT_MCP_PORT, EditroomMCPServer, MCPContentBlock } from './mcpServer';
 import { checkWhisperAvailability, parseSrtOrVtt, transcribeMediaFile } from './transcribe';
+import { validateTranscriptPayload } from './transcriptValidation';
+import { characterTranscriptToWords } from './characterTranscript';
+import { transcribeMediaWithFunAsr } from './funAsrClient';
 
 // Check --mcp CLI stdio bridge mode before Electron GUI initialization
 if (process.argv.includes('--mcp')) {
@@ -268,18 +271,50 @@ if (process.argv.includes('--mcp')) {
 
       if (tool === 'get_transcript') {
         const asset: MediaAsset = await invokeRendererMcp('__get_asset', { asset_id: args.asset_id }, client);
-        if (asset.transcript) {
-          return [{ type: 'text', text: JSON.stringify(asset.transcript, null, 2) }];
+        let transcript = asset.transcript;
+        if (!transcript || args.force_refresh === true) {
+          transcript = await transcribeMediaFile(asset.path, {
+            whisperPath: settings.whisperPath,
+            model: settings.whisperModel,
+            language: settings.whisperLanguage,
+            ffmpegPath: settings.ffmpegPath,
+            cacheDir,
+            forceRefresh: args.force_refresh === true,
+          });
+          await invokeRendererMcp('__attach_transcript', { asset_id: asset.id, transcript }, client);
         }
-        const transcript = await transcribeMediaFile(asset.path, {
-          whisperPath: settings.whisperPath,
-          model: settings.whisperModel,
-          language: settings.whisperLanguage,
-          ffmpegPath: settings.ffmpegPath,
-          cacheDir,
-        });
+        const response = args.words === true
+          ? transcript
+          : { ...transcript, segments: transcript.segments.map((segment) => ({ ...segment, words: [] })) };
+        return [{ type: 'text', text: JSON.stringify(response, null, 2) }];
+      }
+
+      if (tool === 'import_transcript') {
+        const asset: MediaAsset = await invokeRendererMcp('__get_asset', { asset_id: args.asset_id }, client);
+        if (asset.kind !== 'audio' && !asset.hasAudio) throw new Error(`Asset ${asset.name} has no audio track.`);
+        const transcript = validateTranscriptPayload(args.transcript, asset.duration);
         await invokeRendererMcp('__attach_transcript', { asset_id: asset.id, transcript }, client);
-        return [{ type: 'text', text: JSON.stringify(transcript, null, 2) }];
+        return [{ type: 'text', text: JSON.stringify({ imported: true, asset_id: asset.id, segment_count: transcript.segments.length, word_count: transcript.segments.reduce((sum, segment) => sum + segment.words.length, 0) }, null, 2) }];
+      }
+
+      if (tool === 'import_character_transcript') {
+        const asset: MediaAsset = await invokeRendererMcp('__get_asset', { asset_id: args.asset_id }, client);
+        if (asset.kind !== 'audio' && !asset.hasAudio) throw new Error(`Asset ${asset.name} has no audio track.`);
+        const converted = characterTranscriptToWords(args.char_json, String(args.language || 'zh'));
+        const transcript = validateTranscriptPayload(converted, asset.duration);
+        await invokeRendererMcp('__attach_transcript', { asset_id: asset.id, transcript }, client);
+        return [{ type: 'text', text: JSON.stringify({ imported: true, asset_id: asset.id, segment_count: transcript.segments.length, word_count: transcript.segments.reduce((sum, segment) => sum + segment.words.length, 0), timing_source: 'ASR character timestamps', token_boundary_source: 'Intl.Segmenter' }, null, 2) }];
+      }
+
+      if (tool === 'transcribe_with_funasr') {
+        const asset: MediaAsset = await invokeRendererMcp('__get_asset', { asset_id: args.asset_id }, client);
+        if (asset.kind !== 'audio' && !asset.hasAudio) throw new Error(`Asset ${asset.name} has no audio track.`);
+        const language = String(args.language || (settings.whisperLanguage && settings.whisperLanguage !== 'auto' ? settings.whisperLanguage : 'zh'));
+        const charJson = await transcribeMediaWithFunAsr(asset.path, ff.ffmpeg, language);
+        const converted = characterTranscriptToWords(charJson, language);
+        const transcript = validateTranscriptPayload(converted, asset.duration);
+        await invokeRendererMcp('__attach_transcript', { asset_id: asset.id, transcript }, client);
+        return [{ type: 'text', text: JSON.stringify({ imported: true, asset_id: asset.id, segment_count: transcript.segments.length, word_count: transcript.segments.reduce((sum, segment) => sum + segment.words.length, 0), service: 'http://127.0.0.1:8765', timing_source: 'Fun-ASR character timestamps', token_boundary_source: 'Intl.Segmenter' }, null, 2) }];
       }
 
       if (tool === 'save_project') {

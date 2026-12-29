@@ -829,7 +829,7 @@ export function generateCaptionsFromClips(project: Project, targetClipIDs?: stri
             id: uid(),
             start: tlStart,
             end: tlEnd,
-            text: bucket.map((b) => b.word).join(' ').trim(),
+            text: joinCaptionWords(bucket.map((b) => b.word)).trim(),
             words: bucket.map((b) => ({
               word: b.word,
               start: clip.start + clipTimelineSpan(clip, clipSrcStart, Math.max(clipSrcStart, b.start)),
@@ -858,6 +858,14 @@ export function generateCaptionsFromClips(project: Project, targetClipIDs?: stri
     captions: cues,
     captionStyle: { ...project.captionStyle, enabled: cues.length > 0, hidden: false },
   };
+}
+
+/** Preserve natural CJK text when grouping word-timed captions. */
+export function joinCaptionWords(words: string[]): string {
+  const joined = words.join('');
+  return /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(joined)
+    ? joined
+    : words.join(' ');
 }
 
 export function updateCaptionStyle(project: Project, patch: Partial<CaptionStyle>): Project {

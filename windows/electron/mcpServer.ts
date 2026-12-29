@@ -52,7 +52,8 @@ function def(
 export const MCP_INSTRUCTIONS =
   'Editroom is a video editor. Times are in seconds. Video tracks are V1, V2, ... (V1 is bottom; higher tracks cover lower ones) and audio tracks are A1, A2, .... ' +
   'A video with sound is placed as a linked pair: moving, trimming or deleting either moves both. Placing, moving or trimming over another clip on the same track overwrites what is underneath. ' +
-  'Start with get_project and list_media; analyze_media finds a song\'s beats/BPM; look_at_media shows frames of a clip; get_frame shows the rendered cut; search_media searches notes and transcripts. ' +
+  'Start with get_project and list_media; use transcribe_with_funasr for local Fun-ASR character-timed transcription and word-highlight captions; get_transcript supports words and force_refresh. ' +
+  'analyze_media finds a song\'s beats/BPM; look_at_media shows frames of a clip; get_frame shows the rendered cut; search_media searches notes and transcripts. ' +
   'Each edit creates one undo step and can be undone with history.';
 
 export const MCP_TOOL_DEFINITIONS: MCPToolDefinition[] = [
@@ -67,8 +68,71 @@ export const MCP_TOOL_DEFINITIONS: MCPToolDefinition[] = [
   }, ['asset_id'], true),
   def('get_transcript', 'Get transcript', 'Returns the speech transcript of an asset with sentence and word timestamps.', {
     asset_id: str('A library item id.'),
-    words: bool('Include word-level timestamps (default false).'),
-  }, ['asset_id'], true),
+    words: bool('Include word-level timestamps in the response (default false).'),
+    force_refresh: bool('Re-run transcription and replace both in-memory and disk caches (default false).'),
+  }, ['asset_id']),
+  def('import_transcript', 'Import structured transcript', 'Validates and attaches externally generated sentence and word timestamps to a media asset. Call set_captions afterwards to generate timeline captions.', {
+    asset_id: str('A library item id.'),
+    transcript: {
+      type: 'object',
+      properties: {
+        language: str('Language code, for example zh or en.'),
+        segments: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              start: num('Segment start in asset seconds.'),
+              end: num('Segment end in asset seconds.'),
+              text: str('Full segment text.'),
+              words: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    word: str('Word or token text.'),
+                    start: num('Token start in asset seconds.'),
+                    end: num('Token end in asset seconds.'),
+                  },
+                  required: ['word', 'start', 'end'],
+                },
+              },
+            },
+            required: ['start', 'end', 'text', 'words'],
+          },
+        },
+      },
+      required: ['language', 'segments'],
+    },
+  }, ['asset_id', 'transcript']),
+  def('import_character_transcript', 'Import character-timed transcript', 'Converts Fun-ASR char_json character timestamps into language-aware word/token timestamps and attaches them to a media asset. Token boundaries are inferred with Intl.Segmenter; character timing comes from the ASR model.', {
+    asset_id: str('A library item id.'),
+    language: str('Language code for segmentation, for example zh or en.'),
+    char_json: {
+      type: 'object',
+      properties: {
+        text: str('Full recognized text.'),
+        characters: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              text: str('Character text.'),
+              start: num('Character start in asset seconds.'),
+              end: num('Character end in asset seconds.'),
+              segment_id: { type: ['integer', 'string'] },
+            },
+            required: ['text', 'start', 'end'],
+          },
+        },
+      },
+      required: ['text', 'characters'],
+    },
+  }, ['asset_id', 'language', 'char_json']),
+  def('transcribe_with_funasr', 'Transcribe with local Fun-ASR', 'Streams a media asset to the local-only Fun-ASR service at 127.0.0.1:8765, imports its char_json result, and attaches word/token timestamps to the asset. Then call set_captions to generate timeline captions.', {
+    asset_id: str('A library item id.'),
+    language: str('Language for ASR and tokenization (default zh); for example en or ja for other languages.'),
+  }, ['asset_id']),
   def('look_at_media', 'Look at media', 'Returns a contact sheet JPEG of frames from a video or photo.', {
     asset_id: str('A library item id.'),
     frames: { type: 'integer', description: 'Number of frames (default 6, max 12).' },

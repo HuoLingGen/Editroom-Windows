@@ -8,6 +8,15 @@ import { resolveFFmpeg } from './ffmpeg';
 
 const execFileAsync = promisify(execFile);
 
+export function readTranscriptCache(cacheFile: string, forceRefresh = false): Transcript | null {
+  if (forceRefresh || !fs.existsSync(cacheFile)) return null;
+  try {
+    return JSON.parse(fs.readFileSync(cacheFile, 'utf8')) as Transcript;
+  } catch {
+    return null;
+  }
+}
+
 export interface WhisperBackend {
   available: boolean;
   kind: 'faster-whisper' | 'openai-whisper' | 'whisper-cpp' | 'none';
@@ -91,6 +100,7 @@ export async function transcribeMediaFile(
     language?: string;
     ffmpegPath?: string;
     cacheDir?: string;
+    forceRefresh?: boolean;
   } = {}
 ): Promise<Transcript> {
   if (opts.cacheDir) {
@@ -98,13 +108,8 @@ export async function transcribeMediaFile(
     const stat = fs.statSync(filePath);
     const key = `${path.basename(filePath)}-${stat.size}-${Math.floor(stat.mtimeMs)}.transcript.json`;
     const cacheFile = path.join(opts.cacheDir, key);
-    if (fs.existsSync(cacheFile)) {
-      try {
-        return JSON.parse(fs.readFileSync(cacheFile, 'utf8'));
-      } catch {
-        // ignore
-      }
-    }
+    const cached = readTranscriptCache(cacheFile, opts.forceRefresh);
+    if (cached) return cached;
   }
 
   const backend = await checkWhisperAvailability(opts.whisperPath);
