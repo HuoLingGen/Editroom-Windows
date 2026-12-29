@@ -68,7 +68,7 @@ export interface EditorState {
   closeTab: (tabId: string) => void;
   switchTab: (tabId: string) => void;
   loadProjectInTab: (project: Project, filePath: string | null) => void;
-  markSaved: (filePath: string) => void;
+  markSaved: (filePath: string, tabId?: string) => void;
 
   // Core mutation helper (records undo history)
   commit: (mutator: (p: Project) => Project) => void;
@@ -244,11 +244,11 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     }));
   },
 
-  markSaved: (filePath) => {
+  markSaved: (filePath, tabId) => {
     const name = filePath.split(/[\\/]/).pop()?.replace(/\.editroom\.json$|\.json$/i, '');
     set((s) => ({
       tabs: s.tabs.map((t) =>
-        t.id === s.activeTabId
+        t.id === (tabId || s.activeTabId)
           ? { ...t, filePath, dirty: false, project: name ? { ...t.project, name } : t.project }
           : t
       ),
@@ -568,12 +568,12 @@ export async function handleMcpCommandFromMain(
     }
     case '__mark_saved': {
       if (typeof args.file_path !== 'string' || !args.file_path) throw new Error('file_path is required.');
-      store.markSaved(args.file_path);
+      store.markSaved(args.file_path, typeof args.tab_id === 'string' ? args.tab_id : undefined);
       return { ok: true };
     }
     case '__get_project_raw': {
       const tab = store.activeTab();
-      return { project: tab.project, filePath: tab.filePath };
+      return { project: tab.project, filePath: tab.filePath, tabId: tab.id };
     }
     case 'get_project': {
       return {

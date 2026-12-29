@@ -42,10 +42,18 @@ describe('editorStore transcript attachment', () => {
     useEditorStore.getState().redo();
     tab = useEditorStore.getState().activeTab();
     expect(tab.project.assets[0].transcript).toEqual(transcript);
+    const savedTabId = tab.id;
 
-    await handleMcpCommandFromMain('__mark_saved', { file_path: 'C:\\temp\\transcript-test.editroom.json' }, async () => null);
+    useEditorStore.getState().newTab();
+    useEditorStore.getState().commit((current) => ({ ...current, name: 'another-dirty-project' }));
+    await handleMcpCommandFromMain('__mark_saved', {
+      file_path: 'C:\\temp\\transcript-test.editroom.json',
+      tab_id: savedTabId,
+    }, async () => null);
     tab = useEditorStore.getState().activeTab();
-    expect(tab.dirty).toBe(false);
-    expect(tab.filePath).toBe('C:\\temp\\transcript-test.editroom.json');
+    expect(tab.dirty).toBe(true);
+    const savedTab = useEditorStore.getState().tabs.find((item) => item.id === savedTabId);
+    expect(savedTab?.dirty).toBe(false);
+    expect(savedTab?.filePath).toBe('C:\\temp\\transcript-test.editroom.json');
   });
 });
