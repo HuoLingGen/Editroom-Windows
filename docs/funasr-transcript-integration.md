@@ -42,6 +42,7 @@ The transcript import itself only attaches data to the media asset; it does not 
 - Conversion produced 2 ASR segments and 35 inferred word/token records.
 - Passing that transcript through `generateCaptionsFromClips` produced 7 captions; concatenated caption text exactly matched the recognized source text, each caption retained word timing, and `captionStyle.highlight` remained enabled.
 - Electron TypeScript build and both renderer/Electron typechecks pass.
+- Full `npm run build` did not complete: Vite could not start its esbuild child process in the DSH sandbox (`spawn EPERM`). No production renderer bundle or installer is claimed.
 - Vitest itself could not start in the DSH sandbox because Vite/esbuild child-process creation returned `EPERM`; direct Node smoke assertions were used for the new runtime paths. This is not reported as a successful Vitest run.
 
 ## Safety boundary
