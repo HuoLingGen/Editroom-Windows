@@ -666,16 +666,16 @@ export function startExportProject(
       fs.mkdirSync(path.dirname(options.outputPath), { recursive: true });
       onProgress(5, `Encoding with ${encoder}...`);
 
-      await new Promise<void>((resolve, reject) => {
+      const runFfmpeg = (args: string[]) => new Promise<void>((resolve, reject) => {
         if (cancelled) {
           reject(new Error('Export cancelled'));
           return;
         }
-        const proc = spawn(paths.ffmpeg, ffArgs);
+        const proc = spawn(paths.ffmpeg, args);
         activeProc = proc;
         let stderr = '';
         proc.stderr.on('data', (d: Buffer) => {
-          stderr += d.toString();
+          stderr = (stderr + d.toString()).slice(-8000);
         });
         proc.stdout.on('data', (d: Buffer) => {
           const text = d.toString();
@@ -686,14 +686,31 @@ export function startExportProject(
             onProgress(pct, `Encoding (${Math.min(exportDur, sec).toFixed(1)}s / ${exportDur.toFixed(1)}s)`);
           }
         });
-        proc.on('close', (code) => {
-          activeProc = null;
+        proc.once('error', (err) => {
+          if (activeProc === proc) activeProc = null;
+          reject(err);
+        });
+        proc.once('close', (code) => {
+          if (activeProc === proc) activeProc = null;
           if (cancelled) reject(new Error('Export cancelled'));
           else if (code === 0) resolve();
-          else reject(new Error(`FFmpeg exited with code ${code}: ${stderr.slice(-800)}`));
+          else reject(new Error(`FFmpeg exited with code ${code}: ${stderr}`));
         });
-        proc.on('error', (err) => reject(err));
       });
+
+      try {
+        await runFfmpeg(ffArgs);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        const usesLegacyFilterScript = ffArgs.includes('-filter_complex_script');
+        if (cancelled || !usesLegacyFilterScript || !/Unrecognized option ['"]filter_complex_script['"]/.test(message)) {
+          throw error;
+        }
+        const modernArgs = [...ffArgs];
+        const optionIndex = modernArgs.indexOf('-filter_complex_script');
+        modernArgs.splice(optionIndex, 2, '-/filter_complex', filterScriptPath);
+        await runFfmpeg(modernArgs);
+      }
 
       onProgress(100, 'Done');
       return { outputPath: options.outputPath, duration: exportDur };

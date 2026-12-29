@@ -33,7 +33,7 @@ export function validateTranscriptPayload(value: unknown, assetDuration: number)
     if (!Array.isArray(segment.words)) throw new Error(`segments[${index}].words must be an array.`);
     totalWords += segment.words.length;
     if (totalWords > MAX_WORDS) throw new Error(`Transcript exceeds ${MAX_WORDS} words.`);
-    let previousWordStart = start - 1;
+    let previousWordEnd = start - 0.05;
     const words = segment.words.map((rawWord, wordIndex) => {
       if (!rawWord || typeof rawWord !== 'object' || Array.isArray(rawWord)) throw new Error(`segments[${index}].words[${wordIndex}] must be an object.`);
       const word = rawWord as Record<string, unknown>;
@@ -42,8 +42,8 @@ export function validateTranscriptPayload(value: unknown, assetDuration: number)
         throw new Error(`segments[${index}].words[${wordIndex}] start/end must be finite numbers.`);
       }
       if (word.start < start - 0.05 || word.end <= word.start || word.end > end + 0.05) throw new Error(`segments[${index}].words[${wordIndex}] timestamps must be inside the segment.`);
-      if (word.start < previousWordStart) throw new Error(`segments[${index}].words[${wordIndex}] is out of chronological order.`);
-      previousWordStart = word.start;
+      if (word.start < previousWordEnd) throw new Error(`segments[${index}].words[${wordIndex}] is out of chronological order.`);
+      previousWordEnd = word.end;
       return { word: word.word, start: word.start, end: word.end };
     });
     return { start, end, text: segment.text, words };
